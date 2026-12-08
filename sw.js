@@ -36,7 +36,11 @@ const avecDelai = opts => (AbortSignal.timeout ? { ...opts, signal: AbortSignal.
 // Met une ressource CDN en cache : CORS d'abord (utilisable par <script>, <link> et les polices),
 // sinon réponse opaque. Pour une feuille Google Fonts, met aussi en cache les fichiers de police.
 async function cacherCDN(c, url) {
-  let r = await fetch(url, avecDelai({ mode: 'cors' })).catch(() => null);
+  let r = await fetch(url, avecDelai({ mode: 'cors' })).catch(err => err);
+  if (r instanceof Error) {
+    if (r.name === 'TimeoutError' || r.name === 'AbortError') return; // CDN muet : inutile de réessayer
+    r = null; // refus CORS : on retente en no-cors
+  }
   if (!r || !r.ok) r = await fetch(url, avecDelai({ mode: 'no-cors' }));
   if (!r.ok && r.type !== 'opaque') return;
   if (r.ok && url.startsWith('https://fonts.googleapis.com/')) {
