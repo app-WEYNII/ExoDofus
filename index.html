@@ -923,6 +923,9 @@
       gap: 10px;
     }
 
+    /* Confirmations et choix s'ouvrent souvent par-dessus une autre fenêtre : toujours devant */
+    #modal-confirm, #modal-choice { z-index: 110; }
+
     /* ===== Toast ===== */
     .toast {
       position: fixed;
