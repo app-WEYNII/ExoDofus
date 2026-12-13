@@ -923,8 +923,41 @@
       gap: 10px;
     }
 
+    /* ===== Synchro entre appareils ===== */
+    .gear-btn { position: relative; }
+    .sync-dot {
+      position: absolute; top: 1px; right: 1px;
+      width: 10px; height: 10px; border-radius: 50%;
+      background: var(--green); border: 2px solid var(--bg-card);
+    }
+    .sync-dot.synchro { background: var(--blue); }
+    .sync-dot.attente { background: var(--gold); }
+    .sync-dot.erreur { background: var(--red); }
+    .sync-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 13px;
+      margin-bottom: 14px;
+    }
+    .sync-box h3 {
+      font-family: var(--font-display);
+      font-size: 14px; color: var(--gold-bright);
+      margin: 0 0 6px; letter-spacing: 0.03em;
+    }
+    .sync-box p { font-size: 12.5px; line-height: 1.5; color: var(--text-soft); margin: 0 0 10px; }
+    .sync-box p b { color: var(--text); }
+    .sync-box .field { margin-bottom: 10px; }
+    .sync-box .btn { width: 100%; }
+    .sync-box .sync-err { color: #fca5a5; margin: 8px 0 0; }
+    .sync-box .sync-warn { color: var(--gold-bright); }
+    .sync-row { display: flex; gap: 8px; margin-top: 8px; }
+    .sync-row .btn { flex: 1; }
+    .sync-code { letter-spacing: 0.4em; font-size: 20px; text-align: center; }
     /* Confirmations et choix s'ouvrent souvent par-dessus une autre fenêtre : toujours devant */
     #modal-confirm, #modal-choice { z-index: 110; }
+    .choice-list { display: flex; flex-direction: column; gap: 8px; }
+    .choice-list .btn { width: 100%; }
 
     /* ===== Toast ===== */
     .toast {
@@ -3376,7 +3409,7 @@
         <h1 id="app-title">Songes Infinis</h1>
         <span class="sub" id="app-sub">Rendement &amp; compos</span>
       </div>
-      <button class="gear-btn" id="open-data" aria-label="Données et sauvegarde">⚙︎</button>
+      <button class="gear-btn" id="open-data" aria-label="Données et sauvegarde">⚙︎<span class="sync-dot" id="sync-dot" hidden></span></button>
     </div>
 
     <div class="module-switch">
@@ -3906,6 +3939,16 @@
     </div>
   </div>
 
+  <!-- Modal: Choix (plus de deux réponses possibles) -->
+  <div class="modal-overlay" id="modal-choice">
+    <div class="modal" style="max-width: 400px;">
+      <button class="modal-grip" aria-label="Fermer"></button>
+      <h2 id="choice-title">Choisir</h2>
+      <p id="choice-msg" style="color: var(--text-soft); margin: 0 0 18px;">—</p>
+      <div class="choice-list" id="choice-list"></div>
+    </div>
+  </div>
+
   <!-- Modal: Achat de runes -->
   <div class="modal-overlay" id="modal-purchase">
     <div class="modal" style="max-width: 400px;">
@@ -4088,6 +4131,7 @@
     <div class="modal" style="max-width: 440px;">
       <button class="modal-grip" aria-label="Fermer"></button>
       <h2>Données &amp; sauvegarde</h2>
+      <div class="sync-box" id="sync-box"></div>
       <div class="note-box" id="backup-state"></div>
       <div class="data-actions">
         <button class="btn btn-primary" id="data-export">⬇︎ Exporter (JSON)</button>
@@ -4095,6 +4139,7 @@
         <button class="btn btn-secondary" id="data-import">⬆︎ Importer</button>
       </div>
       <input type="file" id="data-file" aria-label="Fichier de sauvegarde à importer" accept="application/json,.json" style="display:none;" />
+      <button class="btn btn-secondary hidden" id="data-secours" style="width:100%; margin-top: 10px;">⬇︎ Télécharger les copies de secours</button>
       <button class="btn btn-danger" id="data-clear" style="width:100%; margin-top: 10px;">🗑 Tout effacer</button>
       <div class="modal-actions">
         <button class="btn btn-secondary" id="data-close">Fermer</button>
@@ -4694,6 +4739,7 @@
     </div>
   </div>
 
+  <script src="sync.js"></script>
   <script>
     // ============================================================
     // ÉTAT & PERSISTANCE
@@ -4907,15 +4953,20 @@
           storageFull = false;
           toast('Sauvegarde rétablie');
         }
+        signalerSynchro();
         return true;
       } catch (e) {
         if (!storageFull) {
           storageFull = true;
           toast('Stockage saturé : exporte tes données sans tarder');
         }
+        signalerSynchro();   // connecté, la modif part quand même dans le cloud
         return false;
       }
     }
+    // var et non let : save() peut être appelée avant que la section Synchro soit lue.
+    var syncActive = false;
+    function signalerSynchro() { if (syncActive) Sync.signaler(); }   // ne fait rien sans compte
     // Sauvegarde différée pour les saisies rapides (frappe dans un formulaire) :
     // on regroupe les écritures, et on vide la file dès que l'app passe en
     // arrière-plan — c'est là qu'iOS est susceptible de la tuer.
@@ -5789,6 +5840,9 @@
       } else if (storageFull) {
         msg = `<b>Stockage saturé.</b> Exporte tes données maintenant, les dernières modifications ne sont plus enregistrées.`;
         warn = true;
+      } else if (d == null && syncConnecte()) {
+        msg = `Tes données pèsent <b>${ko} Ko</b>. Elles sont sur cet appareil et synchronisées avec ton compte. Exporte-les quand même de temps en temps.`;
+        warn = false;
       } else if (d == null) {
         msg = `Tes données pèsent <b>${ko} Ko</b> et vivent uniquement dans ce navigateur. Tu n'as encore jamais exporté de sauvegarde.`;
         warn = true;
@@ -5831,13 +5885,34 @@
           }
           const nItems = Array.isArray(data.items) ? data.items.length : 0;
           const nRuns = Array.isArray(data.songes) ? data.songes.length : 0;
+          const connecte = syncConnecte();
           document.getElementById('modal-data').classList.remove('active');
-          confirmDialog(
-            'Importer cette sauvegarde ?',
-            `Elle contient ${plural(nItems, 'exo')} et ${plural(nRuns, 'run')} de songes, et remplacera tes données actuelles.`,
-            () => {
+          // Par défaut : fusion (ajoute et met à jour, ne supprime rien). Remplacer est un choix à part,
+          // et le seul possible si les données locales sont illisibles.
+          const choix = loadFailed
+            ? [{ label: 'Remplacer mes données', value: 'remplacer', cls: 'btn-danger' }]
+            : [{ label: 'Fusionner', value: 'fusion', cls: 'btn-primary' },
+               { label: connecte ? 'Remplacer partout' : 'Remplacer tout', value: 'remplacer', cls: 'btn-danger' }];
+          choisir('Importer cette sauvegarde ?',
+            `Elle contient ${plural(nItems, 'exo')} et ${plural(nRuns, 'run')} de songes.` +
+            (loadFailed ? '' : ' Fusionner ajoute et met à jour, sans rien supprimer.'),
+            [...choix, { label: 'Annuler', value: null, cls: 'btn-secondary' }]
+          ).then(async mode => {
+            if (!mode) return;
+            if (mode === 'remplacer' && connecte && !(await demander('Remplacer partout ?',
+              'Tes données seront remplacées par ce fichier sur tous tes appareils connectés, et ce qui n\'est pas dans le fichier y sera supprimé.'))) return;
+            const { schema, exportedAt, ...payload } = data;
+            if (mode === 'fusion') {
+              const r = fusionnerSauvegarde(payload);
+              save();
+              closeAllModals();
+              render();
+              renderCompoSelect();
+              toast(r.ajoutes || r.misAJour ? `Fusion faite : ${r.ajoutes} ajouté${r.ajoutes > 1 ? 's' : ''}, ${r.misAJour} mis à jour` : 'Rien de nouveau dans ce fichier');
+              return;
+            }
+            {
               loadFailed = false;   // repartir d'un état choisi lève le blocage d'écriture
-              const { schema, exportedAt, ...payload } = data;
               state = normalizeState(payload);
               if ((state.chests || []).some(c => !c.funding)) lockFunding();
 
@@ -5861,7 +5936,7 @@
                 toast('Importé, mais affichage incomplet');
               }
             }
-          );
+          });
         } catch (e) {
           closeAllModals();
           toast('Fichier invalide');
@@ -5871,21 +5946,47 @@
       reader.readAsText(file);
     }
 
-    function clearAllData() {
+    async function clearAllData() {
+      // Connecté à la synchro : effacer ici seulement (et se déconnecter) ou partout.
+      if (syncConnecte()) {
+        const ou = await choisir('Tout effacer ?', 'Tu es connecté à la synchro. Effacer tes données où ?', [
+          { label: 'Sur cet appareil seulement', value: 'ici', cls: 'btn-secondary' },
+          { label: 'Partout (tous tes appareils)', value: 'partout', cls: 'btn-danger' },
+          { label: 'Annuler', value: null, cls: 'btn-secondary' }
+        ]);
+        if (!ou) return;
+        if (ou === 'ici') {
+          if (!(await demander('Effacer cet appareil ?', 'Tes données seront effacées ici et tu seras déconnecté. Elles restent dans le cloud et sur tes autres appareils.'))) return;
+          await Sync.synchroniser();   // envoie d'abord ce qui attend
+          const reste = Sync.etat().attente;
+          if (reste && !(await demander('Modifs non envoyées', `${plural(reste, 'modif')} pas encore envoyée${reste > 1 ? 's' : ''} (hors ligne ?) sera perdue. Effacer quand même ?`))) return;
+          await Sync.deconnecter();
+          effacerLocal();
+          toast('Cet appareil est effacé et déconnecté');
+          return;
+        }
+        if (!(await demander('Tout effacer partout ?', 'Tous tes exos, compos, runs, coffres, ton catalogue et tes sessions de farm seront supprimés sur TOUS tes appareils connectés. Pense à exporter avant.'))) return;
+        effacerLocal();   // la synchro propage les suppressions
+        toast('Données effacées partout');
+        return;
+      }
       confirmDialog('Tout effacer ?', 'Tous tes exos, tes compos, tes runs, tes coffres, ton catalogue et tes sessions de farm seront définitivement supprimés.', () => {
-        loadFailed = false;   // repartir d'un état choisi lève le blocage d'écriture
-        state = { items: [], songes: [], compos: [], chests: [], catalogue: [], spends: [],
-                  farms: [], zones: [], resources: [], goals: [], settings: {} };
-        stopTick();
-        stopExoTick();
-        draftCompoId = null;
-        draftZoneId = null;
-        save();
-        render();
-        renderCompoSelect();
-        closeAllModals();
+        effacerLocal();
         toast('Données effacées');
       });
+    }
+    function effacerLocal() {
+      loadFailed = false;   // repartir d'un état choisi lève le blocage d'écriture
+      state = { items: [], songes: [], compos: [], chests: [], catalogue: [], spends: [],
+                farms: [], zones: [], resources: [], goals: [], settings: {} };
+      stopTick();
+      stopExoTick();
+      draftCompoId = null;
+      draftZoneId = null;
+      save();
+      render();
+      renderCompoSelect();
+      closeAllModals();
     }
 
     // ============================================================
@@ -10197,6 +10298,10 @@
     function carryOverGoals() {
       const cur = currentWeek();
       let changed = false;
+      // Le report peut se faire sur deux appareils avant qu'ils se soient synchronisés :
+      // l'id du nouvel objectif est calculé (objectif d'origine + semaine) pour que les
+      // deux créent le même, et non deux objectifs en double.
+      const idReport = g => typeof Sync !== 'undefined' ? 'rep-' + Sync.empreinte(g.id + '@' + cur) : uid();
       goalsArr().filter(g => g.week < cur && !g.carried)
         .sort((a, b) => a.week.localeCompare(b.week))
         .forEach(g => {
@@ -10214,7 +10319,9 @@
               twin.carriedAmount = (twin.carriedAmount || 0) + left;
               twin.carriedFrom = g.week;
             } else {
-              goalsArr().push({ id: uid(), week: cur, kind: 'metric', metric: g.metric, intensity: g.intensity || null,
+              const nid = idReport(g);
+              if (goalsArr().some(x => x.id === nid)) return;   // déjà reçu d'un autre appareil
+              goalsArr().push({ id: nid, week: cur, kind: 'metric', metric: g.metric, intensity: g.intensity || null,
                                 title: g.title || '', target: left, progress: 0, done: false, carried: false,
                                 carriedFrom: g.week, createdAt: Date.now() });
             }
@@ -10223,9 +10330,11 @@
             // avec des sous-objectifs, on garde ce qui est déjà coché : la tâche
             // continue là où elle en était
             const left = !hasSubs && g.target ? g.target - (g.progress || 0) : null;
-            goalsArr().push({ id: uid(), week: cur, kind: 'task', title: g.title, target: left, progress: 0,
+            const nid = idReport(g);
+            if (goalsArr().some(x => x.id === nid)) return;   // déjà reçu d'un autre appareil
+            goalsArr().push({ id: nid, week: cur, kind: 'task', title: g.title, target: left, progress: 0,
                               done: false, carried: false, carriedFrom: g.week, createdAt: Date.now(),
-                              subs: hasSubs ? g.subs.map(x => ({ id: uid(), title: x.title, done: !!x.done })) : [] });
+                              subs: hasSubs ? g.subs.map(x => ({ id: typeof Sync !== 'undefined' ? 's-' + Sync.empreinte(x.id + '@' + cur) : uid(), title: x.title, done: !!x.done })) : [] });
           }
         });
       if (changed) save();
@@ -14898,6 +15007,7 @@
 
     // Données / sauvegarde
     document.getElementById('open-data').addEventListener('click', () => {
+      renderSyncBox();
       renderBackupState();
       document.getElementById('modal-data').classList.add('active');
     });
@@ -14966,6 +15076,7 @@
       if (o.id === 'modal-zone') { editingZoneId = null; zoneReturnToFarm = false; }
       if (o.id === 'modal-res') { editingResId = null; resReturnToIndex = null; }
       if (o.id === 'modal-confirm') confirmCb = null;
+      if (o.id === 'modal-choice' && choixFin) choixFin(null);
     }
 
     // La poignée ferme la modale : accessible sans dérouler jusqu'au bas
@@ -15053,6 +15164,314 @@
     ['f-base', 'f-hdv', 'p-amount'].forEach(attachKamasFormat);
 
     // ============================================================
+    // SYNCHRO ENTRE APPAREILS (Supabase, voir sync.js)
+    // ============================================================
+    // Le localStorage reste la source principale : sans compte, rien ne change et aucun
+    // serveur n'est contacté. La clé publique peut figurer ici : la sécurité repose sur
+    // la RLS de la table app_records. L'URL du SDK doit rester écrite dans index.html :
+    // le service worker la met en cache dès l'installation.
+    const SYNC_CFG = {
+      url: 'https://zixswdtgrlbkzaxxpcqo.supabase.co',
+      cle: 'sb_publishable_YvFpgcx3xLdVXXZrsddjoA_ScZodSdO',
+      sdk: {
+        url: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js',
+        integrity: 'sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV'
+      },
+      cleSession: 'weynii-auth'   // commune à toutes les apps : une seule connexion par navigateur sur PC
+    };
+    const SECOURS_SYNC = STORAGE_KEY + '-secours-sync-';
+    const syncUi = { etape: 'email', email: '', erreur: '' };
+    let idsCatalogueAvant = null;   // catalogue local juste avant la première synchro
+    let syncRenduEnAttente = false;
+
+    function syncConnecte() { return syncActive && Sync.etat().connecte; }
+
+    // ---- Ce qui se synchronise ----
+    // Les 10 listes passent telles quelles (chaque élément a un id). Dans settings, seules
+    // les vraies données partent : l'onglet ouvert, les filtres, les jours repliés ou la date
+    // du dernier export restent propres à chaque appareil.
+    const ALMA_LOCAL = ['gran', 'from', 'to', 'off', 'type', 'q', 'sel'];   // navigation dans l'almanax
+    function almaDonnees() {
+      const a = state.settings.alma;
+      if (!a || typeof a !== 'object') return null;
+      const o = {};
+      Object.keys(a).forEach(k => { if (!ALMA_LOCAL.includes(k)) o[k] = a[k]; });
+      return o;
+    }
+    function almaRecue(v) {
+      const a = state.settings.alma && typeof state.settings.alma === 'object' ? state.settings.alma : {};
+      const local = {};
+      ALMA_LOCAL.forEach(k => { if (k in a) local[k] = a[k]; });
+      state.settings.alma = v ? { ...v, ...local } : local;
+    }
+    function syncCollections() {
+      const L = Sync.aides;
+      const reg = () => state.settings || (state.settings = {});
+      const champ = k => [() => reg()[k], v => { if (v === null || v === undefined) delete reg()[k]; else reg()[k] = v; }];
+      return {
+        items: L.liste(() => state.items),
+        songes: L.liste(() => state.songes),
+        compos: L.liste(() => state.compos),
+        chests: L.liste(() => state.chests),
+        catalogue: L.liste(() => state.catalogue),
+        spends: L.liste(() => state.spends),
+        farms: L.liste(() => state.farms),
+        zones: L.liste(() => state.zones),
+        resources: L.liste(() => state.resources),
+        goals: L.liste(() => state.goals),
+        prixHist: L.dico(priceHistMap),   // historique daté de chaque prix
+        prixVus: L.dico(priceAtMap),      // date de dernière vérification de chaque prix
+        reglages: L.uniques({
+          eco: champ('eco'), goal: champ('goal'), bribeTable: champ('bribeTable'), farm: champ('farm'),
+          priceMaxAge: champ('priceMaxAge'), pricesResetAt: champ('pricesResetAt'),
+          alma: [almaDonnees, almaRecue]
+        }),
+        // Run et chronos en cours : on peut démarrer sur le PC et finir sur le téléphone.
+        enCours: L.uniques({ runDraft: champ('runDraft'), live: champ('live'), exoLive: champ('exoLive') })
+      };
+    }
+
+    // ---- Doublons du catalogue de légendes ----
+    // Un appareil neuf crée les 26 légendes du jeu avec ses propres id : à la première
+    // synchro, celles du cloud arrivent en plus. On retire les doublons laissés tels
+    // quels (sans image, sans prix, qualité par défaut, utilisés par aucune run ni
+    // aucun coffre), parmi les candidats seulement (null = tous).
+    function dedoublonnerCatalogue(candidats) {
+      const refs = new Set();
+      [...state.songes, ...state.chests].forEach(h => (h.legends || []).forEach(l => { if (l.catId) refs.add(l.catId); }));
+      const vierge = e => !e.img && !(e.price > 0) && e.q === 'mid' && !refs.has(e.id) && (!candidats || candidats.has(e.id));
+      const parNom = {};
+      state.catalogue.forEach(e => { const k = normName(e.name); (parNom[k] = parNom[k] || []).push(e); });
+      const retirer = new Set();
+      Object.values(parNom).forEach(g => {
+        if (g.length < 2) return;
+        const garder = g.find(e => !vierge(e)) || g[0];
+        g.forEach(e => { if (e !== garder && vierge(e)) retirer.add(e.id); });
+      });
+      if (retirer.size) state.catalogue = state.catalogue.filter(e => !retirer.has(e.id));
+      return retirer.size;
+    }
+
+    // ---- Fusion d'une sauvegarde importée ----
+    // Ajoute ce qui manque, remplace ce qui a le même id, ne supprime rien.
+    function fusionnerSauvegarde(payload) {
+      const inc = normalizeState(JSON.parse(JSON.stringify(payload)));
+      const r = { ajoutes: 0, misAJour: 0 };
+      ['items', 'songes', 'compos', 'chests', 'catalogue', 'spends', 'farms', 'zones', 'resources', 'goals'].forEach(k => {
+        const idx = new Map(state[k].map((x, i) => [x.id, i]));
+        inc[k].forEach(x => {
+          if (!idx.has(x.id)) { state[k].push(x); r.ajoutes++; }
+          else if (JSON.stringify(state[k][idx.get(x.id)]) !== JSON.stringify(x)) { state[k][idx.get(x.id)] = x; r.misAJour++; }
+        });
+      });
+      // Réglages : seulement ceux qui n'existent pas encore ici.
+      Object.keys(inc.settings).forEach(k => { if (!(k in state.settings)) state.settings[k] = inc.settings[k]; });
+      state = normalizeState(state);
+      dedoublonnerCatalogue(null);
+      if (state.chests.some(c => !c.funding)) lockFunding();
+      return r;
+    }
+
+    // ---- Copie de secours avant la première synchro ----
+    function copieDeSecoursSync() {
+      idsCatalogueAvant = new Set(state.catalogue.map(e => e.id));
+      try {
+        // on n'en garde que deux : le localStorage est partagé avec toutes les apps
+        const anciennes = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(SECOURS_SYNC)) anciennes.push(k);
+        }
+        anciennes.sort().slice(0, -1).forEach(k => localStorage.removeItem(k));
+        localStorage.setItem(SECOURS_SYNC + Date.now(), localStorage.getItem(STORAGE_KEY) || JSON.stringify(state));
+        return true;
+      } catch (e) {
+        toast('Mémoire pleine : copie de secours impossible, synchro annulée');
+        return false;
+      }
+    }
+    function clesSecours() {
+      const out = [];
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k.startsWith(STORAGE_KEY + '-secours-')) out.push(k);
+        }
+      } catch (e) { /* stockage inaccessible */ }
+      return out.sort();
+    }
+    function telechargerSecours() {
+      const cles = clesSecours();
+      if (!cles.length) { toast('Aucune copie de secours sur cet appareil'); return; }
+      cles.forEach((k, i) => setTimeout(() => {
+        const ts = parseInt(k.slice(k.lastIndexOf('-') + 1), 10);
+        const d = ts ? new Date(ts) : new Date();
+        const nom = `dofus-exos-secours-${d.toISOString().slice(0, 16).replace(/[T:]/g, '-')}.json`;
+        const url = URL.createObjectURL(new Blob([localStorage.getItem(k) || ''], { type: 'application/json' }));
+        const a = document.createElement('a');
+        a.href = url; a.download = nom;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, i * 400));   // un téléchargement à la fois, sinon le navigateur en bloque
+    }
+
+    // ---- Données reçues d'un autre appareil ----
+    const champActif = () => { const a = document.activeElement; return !!a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName); };
+    function syncReception(n, premiere) {
+      state = normalizeState(state);   // mêmes migrations que les données locales
+      let retires = 0;
+      if (premiere && idsCatalogueAvant) retires = dedoublonnerCatalogue(idsCatalogueAvant);
+      idsCatalogueAvant = null;
+      if (state.chests.some(c => !c.funding)) lockFunding();
+      save();
+      if (premiere) toast(n ? `Synchro activée : ${plural(n, 'élément')} reçu${n > 1 ? 's' : ''}` : 'Synchro activée ✓');
+      if (!n && !retires) return;
+      // un chrono démarré sur un autre appareil se met à tourner ici aussi
+      if (liveSession() && liveSession().since) tickChrono();
+      if (exoLive() && exoLive().since) tickExo();
+      // Pas de redessin pendant une saisie : il est fait dès que le champ est quitté.
+      if (champActif()) { syncRenduEnAttente = true; return; }
+      render();
+      renderCompoSelect();
+    }
+    document.addEventListener('focusout', () => setTimeout(() => {
+      if (syncRenduEnAttente && !champActif()) { syncRenduEnAttente = false; render(); renderCompoSelect(); }
+    }, 0));
+
+    // ---- État : pastille sur la roue et encart de l'écran Données ----
+    function fmtQuand(t) {
+      const d = new Date(t), h = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      return d.toDateString() === new Date().toDateString() ? 'à ' + h
+        : 'le ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' à ' + h;
+    }
+    function syncLibelle(e) {
+      if (e.statut === 'synchro') return 'Synchronisation…';
+      if (e.statut === 'hors-ligne') return 'Hors ligne : tes modifs partiront au retour du réseau.';
+      if (e.statut === 'erreur') return 'Synchro impossible : ' + e.message;
+      return e.derniere ? 'Synchronisé ' + fmtQuand(e.derniere) + '.' : 'Synchronisé.';
+    }
+    function syncSurEtat(e) {
+      const dot = document.getElementById('sync-dot');
+      if (dot) {
+        dot.hidden = !e.connecte;
+        dot.className = 'sync-dot ' + (e.statut === 'erreur' || e.horloge ? 'erreur'
+          : e.statut === 'hors-ligne' || e.attente ? 'attente' : e.statut === 'synchro' ? 'synchro' : '');
+        dot.parentNode.setAttribute('aria-label', e.connecte ? 'Données et sauvegarde (synchro : ' + syncLibelle(e) + ')' : 'Données et sauvegarde');
+      }
+      const box = document.getElementById('sync-box');
+      if (document.getElementById('modal-data').classList.contains('active') && !(box && box.contains(document.activeElement))) { renderSyncBox(); renderBackupState(); }
+    }
+    function renderSyncBox() {
+      const box = document.getElementById('sync-box');
+      if (!box) return;
+      if (!syncActive) {
+        box.innerHTML = '<h3>Synchro entre appareils</h3><p>' + (loadFailed
+          ? 'Indisponible tant que tes données n\'ont pas été relues : importe d\'abord une sauvegarde.'
+          : 'Module de synchro indisponible : recharge l\'app.') + '</p>';
+        return;
+      }
+      const e = Sync.etat(), u = syncUi;
+      const err = u.erreur ? `<p class="sync-err" role="alert">${escapeHtml(u.erreur)}</p>` : '';
+      let h = '<h3>Synchro entre appareils</h3>';
+      if (e.connecte) {
+        h += `<p>Connecté avec <b>${escapeHtml(e.email || '')}</b>.<br>${escapeHtml(syncLibelle(e))}` +
+          (e.attente ? `<br>${plural(e.attente, 'modif')} en attente d'envoi.` : '') + '</p>';
+        if (e.horloge) h += `<p class="sync-warn">⚠️ L'heure de cet appareil semble en avance : ${plural(e.horloge, 'modif')} refusée${e.horloge > 1 ? 's' : ''} par le serveur pour l'instant. Vérifie la date et l'heure de l'appareil : elles repartiront toutes seules.</p>`;
+        h += `<div class="sync-row"><button class="btn btn-primary" data-sync="maintenant"${e.statut === 'synchro' ? ' disabled' : ''}>Synchroniser</button>` +
+          '<button class="btn btn-secondary" data-sync="deco">Se déconnecter</button></div>';
+      } else if (e.statut === 'synchro') {
+        h += '<p>Connexion en cours…</p>';
+      } else if (u.etape === 'code') {
+        h += `<p>Code envoyé à <b>${escapeHtml(u.email)}</b>. Il expire dans 10 minutes.</p>` +
+          '<div class="field"><label for="sync-code">Code à 6 chiffres</label>' +
+          '<input id="sync-code" class="sync-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]*"></div>' +
+          '<button class="btn btn-primary" data-sync="valider">Valider</button>' + err +
+          '<div class="sync-row"><button class="btn btn-secondary" data-sync="renvoyer">Renvoyer le code</button>' +
+          '<button class="btn btn-secondary" data-sync="autre">Changer d\'adresse</button></div>';
+      } else {
+        h += '<p>Retrouve tes runs, tes sessions de farm, ton almanax et tes exos sur ton téléphone et ton PC. Sans compte, l\'app marche exactement comme avant, sur cet appareil seulement.</p>' +
+          '<div class="field"><label for="sync-email">Ton e-mail</label>' +
+          `<input id="sync-email" type="email" autocomplete="email" inputmode="email" value="${escapeHtml(u.email)}"></div>` +
+          '<button class="btn btn-primary" data-sync="code">Recevoir un code</button>' + err +
+          '<p style="margin:10px 0 0">Avant la première synchro, une copie de secours de tes données est gardée sur cet appareil.</p>';
+      }
+      box.innerHTML = h;
+      document.getElementById('data-secours').classList.toggle('hidden', !clesSecours().length);
+    }
+
+    async function syncDemanderCode(adr, bouton) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adr)) { syncUi.erreur = 'Adresse e-mail invalide.'; renderSyncBox(); return; }
+      syncUi.email = adr; syncUi.erreur = '';
+      if (bouton) bouton.disabled = true;
+      try { await Sync.demanderCode(adr); syncUi.etape = 'code'; toast('Code envoyé : regarde tes e-mails'); }
+      catch (e) { syncUi.erreur = e.message; }
+      renderSyncBox();
+      const c = document.getElementById('sync-code');
+      if (c) c.focus();
+    }
+    const SYNC_ACTIONS = {
+      code: el => syncDemanderCode(((document.getElementById('sync-email') || {}).value || '').trim().toLowerCase(), el),
+      renvoyer: el => syncDemanderCode(syncUi.email, el),
+      autre: () => { syncUi.etape = 'email'; syncUi.erreur = ''; renderSyncBox(); },
+      valider: async el => {
+        const code = ((document.getElementById('sync-code') || {}).value || '').replace(/\D/g, '');
+        if (code.length !== 6) { syncUi.erreur = 'Le code fait 6 chiffres.'; renderSyncBox(); return; }
+        el.disabled = true;
+        try { await Sync.validerCode(syncUi.email, code); syncUi.etape = 'email'; syncUi.erreur = ''; toast('Connecté : synchro en cours…'); }
+        catch (e) { syncUi.erreur = e.message; }
+        renderSyncBox();
+      },
+      maintenant: () => Sync.synchroniser(),
+      deco: async () => {
+        const n = Sync.etat().attente;
+        if (!(await demander('Se déconnecter ?', 'Tes données restent sur cet appareil et dans le cloud.' +
+          (n ? ` ${plural(n, 'modif')} pas encore envoyée${n > 1 ? 's' : ''} : l'app essaie de l'envoyer avant.` : '')))) return;
+        const reste = await Sync.deconnecter();
+        toast(reste ? `Déconnecté. ${plural(reste, 'modif')} non envoyée${reste > 1 ? 's' : ''} : reste${reste > 1 ? 'nt' : ''} sur cet appareil` : 'Déconnecté');
+        renderSyncBox();
+      }
+    };
+    document.getElementById('sync-box').addEventListener('click', e => {
+      const b = e.target.closest('[data-sync]');
+      if (b && !b.disabled && SYNC_ACTIONS[b.dataset.sync]) SYNC_ACTIONS[b.dataset.sync](b);
+    });
+    // Entrée dans les champs e-mail et code = bouton principal
+    document.getElementById('sync-box').addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || !/^sync-(email|code)$/.test(e.target.id)) return;
+      e.preventDefault();
+      const b = document.querySelector(e.target.id === 'sync-email' ? '[data-sync="code"]' : '[data-sync="valider"]');
+      if (b && !b.disabled) b.click();
+    });
+    document.getElementById('data-secours').addEventListener('click', telechargerSecours);
+
+    // ---- Boîtes de dialogue en promesse ----
+    // demander() : Confirmer / Annuler. La suite s'exécute après la fermeture de la
+    // fenêtre, ce qui permet d'enchaîner deux confirmations.
+    function demander(titre, msg) {
+      return new Promise(ok => confirmDialog(titre, msg, () => setTimeout(() => ok(true), 0)));
+    }
+    // choisir() : plusieurs réponses ; fermer la fenêtre vaut Annuler (null).
+    let choixFin = null;
+    function choisir(titre, msg, options) {
+      if (choixFin) choixFin(null);
+      return new Promise(ok => {
+        document.getElementById('choice-title').textContent = titre;
+        document.getElementById('choice-msg').textContent = msg;
+        const liste = document.getElementById('choice-list');
+        liste.innerHTML = '';
+        choixFin = v => { choixFin = null; document.getElementById('modal-choice').classList.remove('active'); setTimeout(() => ok(v), 0); };
+        options.forEach(o => {
+          const b = document.createElement('button');
+          b.className = 'btn ' + (o.cls || 'btn-secondary');
+          b.textContent = o.label;
+          b.addEventListener('click', () => { if (choixFin) choixFin(o.value); });
+          liste.appendChild(b);
+        });
+        document.getElementById('modal-choice').classList.add('active');
+      });
+    }
+
+    // ============================================================
     // BOOT
     // ============================================================
     load();
@@ -15073,6 +15492,18 @@
       setTimeout(() => toast('Données illisibles, mises de côté. Importe une sauvegarde.'), 600);
     }
     requestPersistentStorage();
+    // Synchro : jamais si les données n'ont pas pu être relues (l'état vide
+    // effacerait tout dans le cloud). Sans session enregistrée, rien n'est chargé.
+    if (typeof Sync !== 'undefined' && !loadFailed) {
+      syncActive = true;
+      Sync.init(Object.assign({}, SYNC_CFG, {
+        app: 'exodofus', prefixe: 'dofus-exos-sync-',
+        collections: syncCollections(),
+        copieDeSecours: copieDeSecoursSync,
+        surReception: syncReception,
+        surEtat: syncSurEtat
+      }));
+    }
 
     // Service Worker pour le mode offline
     if ('serviceWorker' in navigator) {
