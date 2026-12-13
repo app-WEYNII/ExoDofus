@@ -1,14 +1,14 @@
 // Service worker :
 //  - fichiers de l'app (same-origin) : réseau d'abord, le cache ne sert qu'hors ligne ;
 //  - CDN versionnés (cdnjs, jsDelivr, unpkg, Google Fonts, SDK Firebase sur gstatic) : cache d'abord ;
-//  - API Firebase et authentification Google : jamais interceptées.
+//  - API Firebase, authentification Google et Supabase (synchro) : jamais interceptées.
 // VERSION sert seulement à nettoyer les anciens caches : plus besoin de l'incrémenter pour qu'une mise à jour arrive.
 const VERSION = 'v40';
 const PREFIX = 'dofus-exos-';
 const CACHE = PREFIX + VERSION;
 const CDN_CACHE = PREFIX + 'cdn-' + VERSION;
 const PRECACHE = [
-  './', './index.html', './manifest.json', './favicon.ico',
+  './', './index.html', './sync.js', './manifest.json', './favicon.ico',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-192-maskable.png', './icons/icon-512-maskable.png',
   './icons/apple-touch-icon.png', './icons/favicon-32.png'
 ];
@@ -22,7 +22,8 @@ const BYPASS = [
   /accounts\.google\.com/,
   /apis\.google\.com/,
   /firebaseapp\.com/,
-  /googleapis\.com\/.*token/
+  /googleapis\.com\/.*token/,
+  /\.supabase\.co\// // synchro : API et authentification Supabase
 ];
 
 // CDN dont les URL sont versionnées : le contenu d'une URL ne change pas, on peut servir le cache d'abord.
